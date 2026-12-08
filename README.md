@@ -1,5 +1,24 @@
 # hermes-bridge
 
+> **Read this first.** This bridge gives an agent full Python access to a running
+> Blender session. That is effectively unrestricted control over your project.
+>
+> - Only use this if you understand Blender yourself: the scene graph, data-blocks,
+>   collections, materials, and how the undo stack works.
+> - Access to the `bpy` API from outside the GUI is as dangerous as letting an
+>   agent run arbitrary code on your machine. A single bad call can delete objects,
+>   overwrite materials, or wipe data-blocks. Some of those mistakes cannot be undone,
+>   especially once the file is saved.
+> - Assume the owner installed Blender and chose the version themselves. **Agents must
+>   never install, upgrade, or replace Blender.** If Blender is missing or the wrong
+>   version, stop and ask the owner.
+> - The owner must understand what add-ons and extensions are in Blender. An add-on
+>   runs Python code inside Blender with the same permissions as the user. Enabling
+>   this one means running it. Only install it from a source you trust, read the code
+>   first, and disable it when you're done.
+> - Keep your project saved elsewhere before letting any agent touch it. Use a fork or
+>   a copy for experiments.
+
 A small localhost bridge that lets an external agent run Python inside a live
 Blender session. It's the "realtime" route: the Blender GUI updates as code runs,
 no file writes involved.
@@ -14,6 +33,8 @@ no file writes involved.
   bridge, prints the JSON reply.
 
 ## Install
+
+The owner installs this. Agents don't.
 
 1. Blender 3.6+ (tested on 5.3, macOS).
 2. Edit > Preferences > Add-ons > Install from Disk > pick `hermes_bridge.py`,
@@ -38,6 +59,11 @@ One JSON line out: `{"ok", "stdout", "result", "error"}`.
 Requests time out after 60s waiting for the main thread, so split long jobs.
 
 ## Rules for any agent or owner using this
+
+- Agents: never install, upgrade, or replace Blender, and never install or enable
+  add-ons on the owner's behalf without an explicit request. Ask first.
+- Agents: if you're not sure a change is reversible, don't make it. Ask the owner.
+- Owners: keep a backup of the project file before a session.
 
 - Start with a read-only query and confirm `bpy.data.filepath` is the file you mean.
 - Edits change the in-memory scene only. The viewport updates; the disk file does not.
