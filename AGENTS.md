@@ -28,6 +28,11 @@ the owner rules, the protocol, and the trust model.
 - Bump `bl_info["version"]` in `hermes_bridge.py` for every behavior change, and update the README in the same commit.
 - Test with a stub `bpy` on a free port and scratch token paths. Never read or write the real token.
 - The client and add-on share one protocol. New fields must be optional so old clients still work.
+- Add-on notes from earlier sessions. Not re-run in this session, so treat them as leads to verify:
+  - Preference `update=` callbacks run on the main thread while the server threads are live. Stop the old socket before binding the new one, and keep a bind error visible in the prefs and the panel.
+  - `SO_REUSEADDR` doesn't let two live listeners share a port. A blocked port shows up as `Address already in use` at bind time, not at request time.
+  - The sidebar panel needs a main-thread redraw tag (`area.tag_redraw()`) after the counts change. Check the exact API against Blender's docs before you rely on it. Without a redraw the panel can show stale counts until the mouse moves over it.
+  - A stub `bpy` for tests needs at least: `app.version_string`, `app.timers` (register, is_registered, unregister, and a tick you drive), `utils.register_class` and `unregister_class`, `data.filepath`, `context.preferences.addons`, `context.window_manager.windows`, `types.Panel`, `types.AddonPreferences`, and `props.IntProperty`. Run the client in a thread and tick the stub timers from the main thread, or the test hangs.
 
 ## Modeling through the bridge
 

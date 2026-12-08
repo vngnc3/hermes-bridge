@@ -68,6 +68,10 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 4. **Tag provenance.** Set `obj["provenance"]` to `spec`, `photo`, or `guess` on each object you create, and add a `source` note when it's not a spec. Guessed dimensions are otherwise indistinguishable from measured ones.
 5. **Blockout visibility.** Set `shading.color_type = 'RANDOM'` for a Workbench preview so parts sharing a normal can be told apart. Restore it in the `finally`.
 
+## Lookdev, framing, and node graphs
+
+`references/lookdev-and-framing.md` has the projection check, a world-graph trace, the Mix socket identifiers (5.3), multiply-not-lerp for darkening, and the object-replacement and optimizer rules. Read it before framing a camera, changing a world or look, or linking a Mix node.
+
 ## Test renders (for looks)
 
 1. Render with `write_still=True` to a scratch PNG. Don't read `Render Result` from the bridge. Its pixels come back empty.
