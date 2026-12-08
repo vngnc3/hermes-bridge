@@ -60,6 +60,10 @@ Requests time out after 60s waiting for the main thread, so split long jobs.
 
 ## Rules for any agent or owner using this
 
+- Agents: before working on any new file in a project, check whether `AGENTS.md`
+  exists in that project folder. If it does, read it first for project context and
+  technical conventions. Follow it unless the owner says otherwise.
+
 - Agents: never install, upgrade, or replace Blender, and never install or enable
   add-ons on the owner's behalf without an explicit request. Ask first.
 - Agents: if you're not sure a change is reversible, don't make it. Ask the owner.
