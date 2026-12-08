@@ -3,8 +3,14 @@ bl_info = {
     "author": "hermes",
     "version": (0, 2, 0),
     "blender": (3, 6, 0),
-    "location": "View3D > sidebar (N) > Hermes",
-    "description": "localhost exec bridge: run python inside the live session on the main thread, with a status panel",
+    "location": "View3D sidebar (N) > Hermes; Preferences > Add-ons > Hermes Bridge",
+    "description": (
+        "Lets an external AI agent run Python inside this live Blender session over a "
+        "localhost-only, token-gated socket. Code runs on the main thread, so the viewport "
+        "updates as it runs and nothing is written to disk. Sidebar panel shows server state, "
+        "token status, request counts and connected agent sessions. Port is configurable "
+        "in add-on preferences (default 8765). Anyone with the token gets full bpy access."
+    ),
     "category": "Development",
 }
 
@@ -27,7 +33,9 @@ import time
 import traceback
 
 HOST = "127.0.0.1"
-PORT = 8765
+DEFAULT_PORT = 8765
+MIN_PORT, MAX_PORT = 1024, 65535   # no privileged ports
+_port = DEFAULT_PORT               # port the server is bound to right now
 TOKEN_PATH = os.path.expanduser("~/.hermes/blender_bridge/token")
 TICK = 0.05          # main-thread pump interval, seconds
 REQ_TIMEOUT = 60     # how long a request waits for the main thread
@@ -36,7 +44,7 @@ MAX_SESSIONS = 32    # cap on remembered client names
 ANON = "anonymous"   # session name for clients that don't send one
 
 _jobs = queue.Queue()
-_stop = threading.Event()
+_stop = threading.Event()          # stops the main-thread pump on unregister
 _server = None
 _token = None
 _ns = {"bpy": bpy, "__name__": "__hermes_bridge__"}  # persists across requests
@@ -161,7 +169,7 @@ def _note_request(name, addr, reply):
 def _snapshot():
     """copy of everything the panel shows. main thread only (reads bpy + _ns)."""
     now = time.time()
-    running = _server is not None and not _stop.is_set()
+    running = _server is not None
     with _lock:
         totals = dict(_totals)
         sessions = [dict(s) for s in _sessions.values()]
@@ -174,7 +182,7 @@ def _snapshot():
     return {
         "running": running,
         "bind_error": bind_error,
-        "address": f"{HOST}:{PORT}",
+        "address": f"{HOST}:{_port}",
         "uptime": (now - started) if (running and started) else None,
         "token": _token_status(),
         "namespace_vars": len([k for k in _ns if not k.startswith("__") and k not in ("bpy", "result")]),
@@ -250,12 +258,12 @@ def _handle(conn):
 
 def _serve(srv):
     srv.settimeout(0.5)
-    while not _stop.is_set():
+    while True:
         try:
             conn, _ = srv.accept()
         except socket.timeout:
             continue
-        except OSError:
+        except OSError:   # socket closed by _stop_server
             break
         threading.Thread(target=_handle, args=(conn,), daemon=True).start()
 
@@ -319,31 +327,42 @@ def _fmt_dur(sec):
     return f"{sec // 3600}h {(sec % 3600) // 60}m"
 
 
-def register():
-    global _server, _token, _started_at, _bind_error
-    _stop.clear()
+def _prefs():
+    try:
+        return bpy.context.preferences.addons[__name__].preferences
+    except (KeyError, AttributeError):
+        return None
+
+
+def _configured_port():
+    p = _prefs()
+    return int(p.port) if p is not None else DEFAULT_PORT
+
+
+def _start_server():
+    global _server, _token, _started_at, _bind_error, _port
+    _port = _configured_port()
     _bind_error = None
-    bpy.utils.register_class(HERMES_PT_bridge)
     try:
         _token = _load_token()
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind((HOST, PORT))  # localhost only, never 0.0.0.0
+        srv.bind((HOST, _port))  # localhost only, never 0.0.0.0
         srv.listen(8)
         _server = srv
         _started_at = time.time()
         threading.Thread(target=_serve, args=(srv,), daemon=True).start()
-        print(f"[hermes_bridge] listening on {HOST}:{PORT} (token: {TOKEN_PATH})")
+        print(f"[hermes_bridge] listening on {HOST}:{_port} (token: {TOKEN_PATH})")
     except Exception as e:
         # keep the panel up so the failure is visible instead of a silent add-on error
+        _server = None
+        _started_at = None
         _bind_error = f"{type(e).__name__}: {e}"
-        print(f"[hermes_bridge] failed to start: {_bind_error}")
-    bpy.app.timers.register(_pump, first_interval=TICK, persistent=True)
+        print(f"[hermes_bridge] failed to start on port {_port}: {_bind_error}")
 
 
-def unregister():
+def _stop_server():
     global _server, _started_at
-    _stop.set()
     if _server is not None:
         try:
             _server.close()
@@ -351,12 +370,58 @@ def unregister():
             pass
     _server = None
     _started_at = None
+
+
+def _on_port_update(self, context):
+    """preference callback (main thread): rebind to the new port."""
+    global _dirty
+    _stop_server()
+    _start_server()
+    with _lock:
+        _dirty = True
+
+
+class HermesBridgePreferences(bpy.types.AddonPreferences):
+    bl_idname = __name__
+
+    port: bpy.props.IntProperty(
+        name="Port",
+        description="localhost port the bridge listens on. changing it rebinds the server "
+                    "immediately. clients must use the same port (bridge_client.py --port)",
+        default=DEFAULT_PORT,
+        min=MIN_PORT,
+        max=MAX_PORT,
+        update=_on_port_update,
+    )
+
+    def draw(self, context):
+        col = self.layout.column()
+        col.prop(self, "port")
+        col.label(text=f"default {DEFAULT_PORT}. bound to {HOST} only.")
+        if _bind_error:
+            col.label(text=f"last bind failed: {_bind_error[:80]}", icon="ERROR")
+        col.label(text="clients: --port N or HERMES_BRIDGE_PORT=N", icon="INFO")
+
+
+def register():
+    global _dirty
+    _stop.clear()
+    bpy.utils.register_class(HermesBridgePreferences)
+    bpy.utils.register_class(HERMES_PT_bridge)
+    _start_server()
+    bpy.app.timers.register(_pump, first_interval=TICK, persistent=True)
+
+
+def unregister():
+    _stop.set()
+    _stop_server()
     if bpy.app.timers.is_registered(_pump):
         bpy.app.timers.unregister(_pump)
-    try:
-        bpy.utils.unregister_class(HERMES_PT_bridge)
-    except RuntimeError:
-        pass
+    for cls in (HERMES_PT_bridge, HermesBridgePreferences):
+        try:
+            bpy.utils.unregister_class(cls)
+        except RuntimeError:
+            pass
     print("[hermes_bridge] stopped")
 
 
