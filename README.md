@@ -77,6 +77,15 @@ Things to know before you pick this over MCP:
 - `bridge_client.py`: terminal client. Reads Python from stdin, sends it to the
   bridge, prints the JSON reply. Stdlib only.
 
+## For AI agents and skill harnesses
+
+- `AGENTS.md` is the entry point for any agent working in this repo or driving a session.
+- `skills/hermes-bridge/SKILL.md` is a harness-neutral skill: health check, call
+  pattern, edit procedure, and the no-save rule. Harnesses that load skills can
+  install it from this folder. Harnesses that don't can read it as plain instructions.
+- Installing a skill into a harness is the owner's call, the same as installing the
+  add-on. Agents don't do it unasked.
+
 ## Install
 
 The owner installs this. Agents don't.
