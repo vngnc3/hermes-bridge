@@ -19,18 +19,63 @@
 > - Keep your project saved elsewhere before letting any agent touch it. Use a fork or
 >   a copy for experiments.
 
-A small localhost bridge that lets an external agent run Python inside a live
-Blender session. It's the "realtime" route: the Blender GUI updates as code runs,
-no file writes involved.
+A localhost bridge that lets an external agent run Python inside a live Blender
+session you already have open. The Blender GUI updates as code runs. Nothing is
+written to disk unless you save.
+
+## Why this and not Blender MCP
+
+There are already good Blender integrations for AI agents. The main one is
+[mcp-for-blender](https://github.com/ahujasid/mcp-for-blender) (formerly
+`blender-mcp`), an MCP server plus a Blender add-on that listens on port 9876.
+Several forks and copies of the same idea exist. This project makes different
+choices on purpose. It's for someone who uses Blender every day and wants the
+agent to work the way that person already works, not the way a tool vendor
+decided.
+
+| | hermes-bridge | MCP for Blender (and forks) |
+|---|---|---|
+| Path to Blender | Agent → localhost socket → add-on, one hop | Agent → MCP server (uvx) → socket → add-on, two hops |
+| Interface the agent sees | Raw `bpy`. The agent writes Python and runs it | A fixed set of tools (create, modify, material, multi-angle views, render, asset search) |
+| Who decides how a job is done | The owner, through their own scripts, `AGENTS.md`, and scene conventions | The tool author. Whatever the tool doesn't expose isn't reachable |
+| Bundled integrations | None. No asset-library, AI-model, or telemetry services | Poly Haven, Sketchfab, Poly Pizza, Meshy, Tripo, Hyper3D, Hunyuan3D, World Labs; opt-in telemetry |
+| Install footprint | One add-on file plus one stdlib-only client script. No package manager on the Blender side | Python package via uvx, MCP client config edits, add-on install |
+| Client config | None. Any agent that can run a shell command can use it | Per-client MCP config for Claude, Codex, Cursor, VS Code, and others |
+| Session visibility | Sidebar panel: server state, token state, request counts, connected agent sessions | Sidebar tab with a start-server button |
+| Port | Configurable in add-on preferences, default 8765 | Fixed default 9876 |
+| Trust model | Localhost only, token-gated, single user. Anyone with the token has full bpy access | Localhost socket. Check its add-on source for auth before relying on it |
+
+Things to know before you pick this over MCP:
+
+- **Pros of this approach.** The agent has the full Blender API, so there's no
+  capability ceiling set by a tool list. You control the code that runs, the naming,
+  the collections, and the cleanup. Nothing is sent to a third-party service.
+  Your local conventions and your `AGENTS.md` are what the agent follows, not a
+  vendor's defaults.
+- **Costs of this approach.** The agent has to know `bpy`. A weaker model will
+  make more version-specific mistakes, and this repo's README and `AGENTS.md`
+  carry those lessons instead of the tool. There are no built-in asset libraries
+  or AI model generation. Visual checks are whatever you script yourself (a test
+  render to a scratch PNG, for example), not dedicated tools. The bridge is
+  single-user, and its one credential is a token file you rotate by hand.
+- **If you want a turnkey, tool-based setup** with asset libraries, use the MCP
+  project. If you want an agent to script your scene in the same way you would,
+  and you're comfortable reading Python, use this.
 
 ## Files
 
-- `hermes_bridge.py`: Blender add-on. Starts a TCP server on `127.0.0.1:8765`
-  and runs incoming code on Blender's main thread through a `bpy.app.timers`
-  pump. The Python namespace persists across requests, so `bpy` and any variables
-  you set stick around until Blender restarts.
+- `hermes_bridge.py`: Blender add-on (v0.3). Starts a localhost TCP server and
+  runs incoming code on Blender's main thread through a `bpy.app.timers` pump.
+  The Python namespace persists across requests, so `bpy` and any variables you
+  set stick around until Blender restarts. Adds:
+  - **Preferences > Add-ons > Hermes Bridge**: the port (default 8765). Changing it
+    rebinds the server right away. A bind failure is shown in the prefs and the panel.
+  - **View3D sidebar (N) > Hermes**: server state and uptime, token state (exists,
+    mode 600), request, error and auth-failure counts, the last error, the open
+    `.blend` path, and a list of agent sessions. A session counts as "connected" if
+    it sent a request in the last 30 seconds.
 - `bridge_client.py`: terminal client. Reads Python from stdin, sends it to the
-  bridge, prints the JSON reply.
+  bridge, prints the JSON reply. Stdlib only.
 
 ## Install
 
@@ -41,22 +86,31 @@ The owner installs this. Agents don't.
    then enable "Hermes Bridge". (Blender 4.2+ may use the extensions UI.)
 3. On first enable, the add-on creates a token at
    `~/.hermes/blender_bridge/token` (mode 600).
+4. Optional: change the port in the add-on preferences. The default is 8765.
 
 ## Use
 
 ```
 echo 'result = bpy.context.scene.name' | python3 bridge_client.py
+echo '...' | python3 bridge_client.py --client my-agent    # label for the panel
+echo '...' | python3 bridge_client.py --port 9000          # match a changed port
 ```
 
 Reply is one JSON object: `{"ok": bool, "stdout": str, "result": repr or null,
 "error": traceback or null}`. Set `result = ...` in your code to return a value.
 Multi-line code works through a heredoc.
 
+Client settings can also come from the environment: `HERMES_BRIDGE_PORT` for the
+port and `HERMES_BRIDGE_CLIENT` for the session label. The flags win over the
+environment.
+
 ## Protocol
 
-One JSON line in: `{"token": "...", "code": "..."}`.
+One JSON line in: `{"token": "...", "code": "...", "client": "optional label"}`.
 One JSON line out: `{"ok", "stdout", "result", "error"}`.
-Requests time out after 60s waiting for the main thread, so split long jobs.
+`client` is optional and only used for the panel's session list. It is a label,
+not authentication. Requests time out after 60s waiting for the main thread, so
+split long jobs.
 
 ## Rules for any agent or owner using this
 
@@ -74,8 +128,9 @@ Requests time out after 60s waiting for the main thread, so split long jobs.
 - Do not save (`bpy.ops.wm.save_mainfile()` or any other save) unless the owner
   explicitly asks. A save can overwrite unsaved GUI work.
 - Make small, reversible changes and report them, so the owner can Ctrl+Z.
-- If the connection is refused, the add-on is off or Blender is closed. Ask the
-  owner to enable it. Don't try to launch Blender yourself.
+- If the connection is refused, the add-on is off, Blender is closed, or the port
+  doesn't match. Ask the owner to enable it or check the port. Don't try to launch
+  Blender yourself.
 - Scripts run with full Python and no sandbox. Keep them scoped to the request.
 - Never print, log, copy, or commit the token. It is local to the owner's machine.
 - Check the Blender version before using version-specific API names. Input names
@@ -84,16 +139,22 @@ Requests time out after 60s waiting for the main thread, so split long jobs.
 
 ## Security
 
-- Binds to 127.0.0.1 only. Never change this to 0.0.0.0.
+- Binds to 127.0.0.1 only. Never change this to 0.0.0.0. The port preference only
+  changes the port, not the address.
 - Token-gated, but anyone with the token can run arbitrary Python as the Blender
   user. Treat it like a password.
 - Single user. No queueing across multiple clients beyond the main-thread timer.
+- The panel and the session list are for visibility. They don't enforce anything.
 
 ## Status
 
-- Verified: read-only queries against a live session; scene and object inspection;
-  material creation and assignment; rock scatter via ray_cast; collection
-  reorganization and object deletion on Blender 5.3.
+- Verified on a live session (Blender 5.3, macOS), protocol 0.1: read-only queries;
+  scene and object inspection; material creation and assignment; rock scatter via
+  ray_cast; collection reorganization and object deletion.
+- Verified against a stub `bpy` (not a live Blender): the 0.2 panel and session
+  tracking, and the 0.3 port preference (default, rebind on change, bind failure
+  and recovery, env var, and client flag). The panel's drawing in a real Blender UI
+  is not verified yet.
 - Not verified: behavior across Blender restarts, undo behavior of bridge-made
   edits, Blender versions other than 5.3, Windows/Linux.
 
@@ -102,7 +163,8 @@ Requests time out after 60s waiting for the main thread, so split long jobs.
 If you're picking this up:
 
 1. Read this README and the add-on header before running anything.
-2. Confirm the add-on is installed and enabled in the owner's Blender.
+2. Confirm the add-on is installed and enabled in the owner's Blender, and check
+   which port the owner set.
 3. Run the health check first (`bpy.context.scene.name`).
 4. Don't commit or share the token file.
 5. Keep the localhost-only bind. If you need remote access, use a separate
