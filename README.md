@@ -160,12 +160,24 @@ split long jobs.
 - Verified on a live session (Blender 5.3, macOS), protocol 0.1: read-only queries;
   scene and object inspection; material creation and assignment; rock scatter via
   ray_cast; collection reorganization and object deletion.
+- Verified on a live session (Blender 5.3.0, macOS), protocol 0.1, on a blockout of
+  a 50-part product model: a full rebuild by name prefix with count readback; one
+  material per object across 50 objects; Cycles and Workbench preview renders with
+  settings restored in a `finally` block; camera projection checks; Principled BSDF
+  input names on 5.3.
 - Verified against a stub `bpy` (not a live Blender): the 0.2 panel and session
   tracking, and the 0.3 port preference (default, rebind on change, bind failure
   and recovery, env var, and client flag). The panel's drawing in a real Blender UI
   is not verified yet.
+- Version numbers disagree. `bl_info` at HEAD says 0.2.0. The 0.3 commit and this
+  README say 0.3. The installed copy under `~/.hermes/blender_bridge/` reads 0.1.0.
+  The live add-on's version couldn't be read through the bridge (module `__file__`
+  and `bl_info` came back empty). Don't state a running version until this is
+  resolved, and bump `bl_info` with the next behavior change.
 - Not verified: behavior across Blender restarts, undo behavior of bridge-made
-  edits, Blender versions other than 5.3, Windows/Linux.
+  edits, Blender versions other than 5.3, Windows/Linux. `bpy.data.is_dirty` also
+  isn't a reliable save-state signal. It read False after in-memory edits in one
+  session and True after edits in another, and the cause is unknown.
 
 ## Future owners and agents
 

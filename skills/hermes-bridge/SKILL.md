@@ -45,6 +45,7 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 - Don't delete or hide hero objects without confirming with the owner.
 - If the connection is refused, the add-on is off, Blender is closed, or the port is wrong. Ask the owner. Don't launch Blender yourself.
 - If the port is in use (`Address already in use`), tell the owner. Don't pick another port or kill processes.
+- Don't infer why `bpy.data.is_dirty` changed. It read False after in-memory material edits in one session and True after geometry edits in another. Say the cause is unknown, and ask the owner whether they saved.
 
 ## Pitfalls (Blender API)
 
@@ -55,11 +56,22 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 - Share one mesh across instances (`bpy.data.objects.new(name, mesh)`). Don't copy per instance.
 - Node sockets: select by `identifier`, not name, for Mix nodes. Print `[(s.identifier, s.name) for s in node.inputs]` before linking to an untouched node.
 - `links.new` doesn't dedupe. Check `nt.links` for an existing from/to pair first.
+- Principled BSDF on 5.3: `Specular IOR Level` exists and `Specular` doesn't. Other inputs confirmed in the same probe: `Base Color`, `Metallic`, `Roughness`, `Emission Color`, `Emission Strength`, `Coat Weight`, `Transmission Weight`.
+- A thin plate on a sloped surface must match the slope's tilt. Changing the housing height changes the slope too. A plate kept at 8.3 degrees on a slope that had become 7.7 degrees read 16.24 mm at its top corner against a 15.5 mm housing. Recompute the tilt from the current geometry (`atan(rise / run)`), then check all eight corners against the spec height. Keep the plate's far end on the slope too.
+- Coplanar faces z-fight. Raise a marker 0.1 mm above the face rather than sinking it below. A sunk marker is hidden in the render, and a readback that looks fine won't show that.
+
+## Modeling checks
+
+1. **Preflight the envelope.** Compute the planned sizes from the spec as plain numbers and assert them before the first mutation. A readback after the build is too late.
+2. **Name every rebuild by prefix.** Delete everything with the prefix, rebuild the full set, and read back the removed count and the rebuilt count. Cameras that share the prefix count too.
+3. **One material per role, checked.** Fetch-or-create each role material, clear its node tree, then assign. Read back that every object has exactly one material and that objects outside the build are untouched.
+4. **Tag provenance.** Set `obj["provenance"]` to `spec`, `photo`, or `guess` on each object you create, and add a `source` note when it's not a spec. Guessed dimensions are otherwise indistinguishable from measured ones.
+5. **Blockout visibility.** Set `shading.color_type = 'RANDOM'` for a Workbench preview so parts sharing a normal can be told apart. Restore it in the `finally`.
 
 ## Test renders (for looks)
 
 1. Render with `write_still=True` to a scratch PNG. Don't read `Render Result` from the bridge. Its pixels come back empty.
 2. Load it with `bpy.data.images.load(path, check_existing=False)`.
 3. Blender rows are bottom-up. Row 0 is the bottom of the frame.
-4. Save render settings first, restore them in a `finally`, and remove the loaded image.
-5. Pixel numbers alone don't prove direction. Pair them with a visual check.
+4. Save these first: engine, resolution x/y/percentage, samples, camera, file format, `filepath`, and any shading mode you change. Restore all of them in a `finally`. Read them back and compare to the saved values. Remove the loaded image.
+5. Pixel numbers alone don't prove direction. Pair them with a visual check, and keep the visual check to yes/no questions. It doesn't measure.
