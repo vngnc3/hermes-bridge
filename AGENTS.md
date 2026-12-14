@@ -33,6 +33,7 @@ the owner rules, the protocol, and the trust model.
   - `SO_REUSEADDR` doesn't let two live listeners share a port. A blocked port shows up as `Address already in use` at bind time, not at request time.
   - The sidebar panel needs a main-thread redraw tag (`area.tag_redraw()`) after the counts change. Check the exact API against Blender's docs before you rely on it. Without a redraw the panel can show stale counts until the mouse moves over it.
   - A stub `bpy` for tests needs at least: `app.version_string`, `app.timers` (register, is_registered, unregister, and a tick you drive), `utils.register_class` and `unregister_class`, `data.filepath`, `context.preferences.addons`, `context.window_manager.windows`, `types.Panel`, `types.AddonPreferences`, and `props.IntProperty`. Run the client in a thread and tick the stub timers from the main thread, or the test hangs.
+  - Load the add-on with `importlib.util.spec_from_file_location` after putting the stub on `sys.modules["bpy"]`. Point the module's port and token path, and the client's token path, at scratch values so a test never touches `~/.hermes/blender_bridge/token`. Cover: default path, rebind after a preference change, blocked port (bind error surfaces, server stays down), recovery on a free port, auth failure, exception in user code, shutdown. Delete the scratch dir after the run.
 
 ## Modeling through the bridge
 

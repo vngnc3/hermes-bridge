@@ -35,8 +35,10 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 2. **Inventory before edits.** Object names, transforms, collections, materials, and the target's `dimensions`. Confirm the target by name.
 3. **One heredoc script per build step.** Resolve every node, socket, and object into variables first, then mutate. An exception mid-script leaves earlier lines applied.
 4. **Idempotent scripts.** Fetch-or-create by fixed name. Clear old instances before rebuilding. Don't re-run a full build on a half-built graph. List what was created by name prefix, then clean up, then rerun.
-5. **Verify the count you asked for.** `ok: true` alone isn't proof.
-6. **Report every change** so the owner can Ctrl+Z.
+5. **Read originals in the same call, before the first write,** and return them in `result`. Don't rebuild originals from an earlier call: a sweep or a previous script may have changed them, and the readback then reports the changed value as the original.
+6. **Call `bpy.context.view_layer.update()` after any move** before reading `matrix_world`, bounding boxes, or projecting points. Without it the same script reads the old pose and a move looks like it did nothing.
+7. **Verify the count you asked for.** `ok: true` alone isn't proof.
+8. **Report every change** so the owner can Ctrl+Z.
 
 ## Rules
 
@@ -59,6 +61,9 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 - Principled BSDF on 5.3: `Specular IOR Level` exists and `Specular` doesn't. Other inputs confirmed in the same probe: `Base Color`, `Metallic`, `Roughness`, `Emission Color`, `Emission Strength`, `Coat Weight`, `Transmission Weight`.
 - A thin plate on a sloped surface must match the slope's tilt. Changing the housing height changes the slope too. A plate kept at 8.3 degrees on a slope that had become 7.7 degrees read 16.24 mm at its top corner against a 15.5 mm housing. Recompute the tilt from the current geometry (`atan(rise / run)`), then check all eight corners against the spec height. Keep the plate's far end on the slope too.
 - Coplanar faces z-fight. Raise a marker 0.1 mm above the face rather than sinking it below. A sunk marker is hidden in the render, and a readback that looks fine won't show that.
+- Geometry Nodes modifier inputs on 5.3: `md['Input_1'] = x` raises `TypeError`, `md.inputs` doesn't exist, and `md.properties` isn't iterable. Use `md.properties.inputs.<identifier>.value` (identifiers come from the group-input node's output sockets). After `modifiers.remove(md)`, don't touch `md` again — even `md.name` raises `ReferenceError`; capture the name first.
+- `bpy.data.objects.new(name, None)` returns an EMPTY. Assigning a Mesh to it later raises `TypeError`. Create the mesh first and pass it in, or remove the object and its old mesh datablock and build both fresh.
+- `display_device` sits on `scene.display_settings`, not `scene.view_settings`. One `AttributeError` in a batched probe discards the whole result.
 
 ## Modeling checks
 
@@ -67,10 +72,17 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 3. **One material per role, checked.** Fetch-or-create each role material, clear its node tree, then assign. Read back that every object has exactly one material and that objects outside the build are untouched.
 4. **Tag provenance.** Set `obj["provenance"]` to `spec`, `photo`, or `guess` on each object you create, and add a `source` note when it's not a spec. Guessed dimensions are otherwise indistinguishable from measured ones.
 5. **Blockout visibility.** Set `shading.color_type = 'RANDOM'` for a Workbench preview so parts sharing a normal can be told apart. Restore it in the `finally`.
+6. **Support footprint, not bbox centre, for stacked pieces.** Check a piece that sits on another (a bust on a socle, a socle on a plinth) in world space: take the world verts within ~2 cm of the piece's lowest z and compare their x/y range with the support's top face. A non-symmetric mesh has its base centre off the bbox centre, and a bbox overstates a rounded base. `base_footprint` in `templates/blockout_helpers.py` does this; call `view_layer.update()` first.
+7. **Don't remove islands by size.** A multi-part mesh (a pipe run is body + one island per flange + bolts) is many disjoint islands, and "keep the largest island" deletes the body. Match islands by location/bounds, or rebuild the whole named object from its known layout.
+8. **Rebuilds recreate every object they delete.** Check the count per collection, not one total: a cleanup that removes a subset and a rebuild that covers part of it leaves the scene missing pieces a total can hide.
 
 ## Lookdev, framing, and node graphs
 
 `references/lookdev-and-framing.md` has the projection check, a world-graph trace, the Mix socket identifiers (5.3), multiply-not-lerp for darkening, and the object-replacement and optimizer rules. Read it before framing a camera, changing a world or look, or linking a Mix node.
+
+- `references/surface-shading.md`: dark glass, metal cladding, grime masks, and how to verify a reflection with pixel probes and a stripe-world test instead of trusting the vision model.
+- `references/architecture-modeling.md`: massing, boolean-cut recesses, signage, rebuild cascades, and envelope checks against a hard bounding box. Helpers in `templates/facade_helpers.py`.
+- `references/textured-materials.md`: CC0 texture sets (ambientCG) into a Principled node tree, colour spaces, and licence tagging. `templates/blockout_helpers.py` has the box/aim/footprint/camera-snapshot helpers those notes use.
 
 ## Test renders (for looks)
 
@@ -78,4 +90,5 @@ echo 'result = bpy.context.scene.name' | python3 bridge_client.py --client <your
 2. Load it with `bpy.data.images.load(path, check_existing=False)`.
 3. Blender rows are bottom-up. Row 0 is the bottom of the frame.
 4. Save these first: engine, resolution x/y/percentage, samples, camera, file format, `filepath`, and any shading mode you change. Restore all of them in a `finally`. Read them back and compare to the saved values. Remove the loaded image.
-5. Pixel numbers alone don't prove direction. Pair them with a visual check, and keep the visual check to yes/no questions. It doesn't measure.
+5. Pixel numbers alone don't prove direction. Pair them with a visual check, and keep the visual check to yes/no questions. It doesn't measure. When the visual check alleges a lighting problem, confirm with pixel values or a single-variable probe (a pure red world, a 96x96 render read back in PNG) before touching lights or materials. It has misread ordinary daylight as flat and called a face-on dark pane a void.
+6. A world gradient needs Texture Coordinate `Generated`; feeding `Normal` a constant renders a flat grey sky. Check any world or sky change with a 96x96 probe render and a pixel readback along the frame.

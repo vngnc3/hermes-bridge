@@ -83,6 +83,10 @@ Things to know before you pick this over MCP:
 - `skills/hermes-bridge/SKILL.md` is a harness-neutral skill: health check, call
   pattern, edit procedure, and the no-save rule. Harnesses that load skills can
   install it from this folder. Harnesses that don't can read it as plain instructions.
+- `skills/hermes-bridge/references/` holds the longer notes the skill points to:
+  camera framing and node-graph tracing, surface shading (glass, cladding, grime,
+  reflection checks), architecture modeling against an envelope, and CC0 textures.
+  `skills/hermes-bridge/templates/` holds the helper scripts those notes reference.
 - Installing a skill into a harness is the owner's call, the same as installing the
   add-on. Agents don't do it unasked.
 
