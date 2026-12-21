@@ -2,6 +2,8 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 
+![hermes-bridge](images/header.jpg)
+
 > **Read this first.** This bridge gives an agent full Python access to a running
 > Blender session. That is effectively unrestricted control over your project.
 >
