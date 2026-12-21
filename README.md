@@ -197,3 +197,7 @@ If you're picking this up:
 4. Don't commit or share the token file.
 5. Keep the localhost-only bind. If you need remote access, use a separate
    authenticated channel. Don't just widen this one.
+
+## License
+
+MIT. See `LICENSE`.
