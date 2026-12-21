@@ -3,7 +3,7 @@
 
 usage:
   echo 'result = bpy.context.scene.name' | python3 bridge_client.py
-  echo '...' | python3 bridge_client.py --client hermes-izzy
+  echo '...' | python3 bridge_client.py --client my-agent
   echo '...' | python3 bridge_client.py --port 9000
 
 --port must match the port set in Blender's add-on preferences (default 8765).

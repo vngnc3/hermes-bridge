@@ -21,7 +21,7 @@
 
 A localhost bridge that lets an external agent run Python inside a live Blender
 session you already have open. The Blender GUI updates as code runs. Nothing is
-written to disk unless you save.
+written to your `.blend` unless you save.
 
 ## Why this and not Blender MCP
 
@@ -53,18 +53,20 @@ Things to know before you pick this over MCP:
   Your local conventions and your `AGENTS.md` are what the agent follows, not a
   vendor's defaults.
 - **Costs of this approach.** The agent has to know `bpy`. A weaker model will
-  make more version-specific mistakes, and this repo's README and `AGENTS.md`
-  carry those lessons instead of the tool. There are no built-in asset libraries
-  or AI model generation. Visual checks are whatever you script yourself (a test
-  render to a scratch PNG, for example), not dedicated tools. The bridge is
-  single-user, and its one credential is a token file you rotate by hand.
+  make more version-specific mistakes, and this repo's README, `AGENTS.md`, and
+  `skills/hermes-bridge/` carry those lessons instead of the tool. There are no
+  built-in asset libraries or AI model generation. Visual checks are whatever
+  you script yourself (a test render to a scratch PNG, for example), not
+  dedicated tools. The bridge is single-user, and its one credential is a token
+  file you rotate by hand (delete `~/.hermes/blender_bridge/token` and re-enable
+  the add-on).
 - **If you want a turnkey, tool-based setup** with asset libraries, use the MCP
   project. If you want an agent to script your scene in the same way you would,
   and you're comfortable reading Python, use this.
 
 ## Files
 
-- `hermes_bridge.py`: Blender add-on (v0.3). Starts a localhost TCP server and
+- `hermes_bridge.py`: Blender add-on (v0.3.0). Starts a localhost TCP server and
   runs incoming code on Blender's main thread through a `bpy.app.timers` pump.
   The Python namespace persists across requests, so `bpy` and any variables you
   set stick around until Blender restarts. Adds:
@@ -100,6 +102,9 @@ The owner installs this. Agents don't.
 3. On first enable, the add-on creates a token at
    `~/.hermes/blender_bridge/token` (mode 600).
 4. Optional: change the port in the add-on preferences. The default is 8765.
+5. To update after pulling this repo, reinstall `hermes_bridge.py` from disk and
+   re-enable the add-on (or restart Blender). Blender loads its installed copy,
+   not this repo.
 
 ## Use
 
@@ -156,32 +161,30 @@ split long jobs.
   changes the port, not the address.
 - Token-gated, but anyone with the token can run arbitrary Python as the Blender
   user. Treat it like a password.
-- Single user. No queueing across multiple clients beyond the main-thread timer.
+- Single user. Requests run one at a time on Blender's main thread. There is no
+  isolation or scheduling between clients; session labels are informational only.
 - The panel and the session list are for visibility. They don't enforce anything.
 
 ## Status
 
-- Verified on a live session (Blender 5.3, macOS), protocol 0.1: read-only queries;
-  scene and object inspection; material creation and assignment; rock scatter via
-  ray_cast; collection reorganization and object deletion.
-- Verified on a live session (Blender 5.3.0, macOS), protocol 0.1, on a blockout of
-  a 50-part product model: a full rebuild by name prefix with count readback; one
-  material per object across 50 objects; Cycles and Workbench preview renders with
-  settings restored in a `finally` block; camera projection checks; Principled BSDF
-  input names on 5.3.
-- Verified against a stub `bpy` (not a live Blender): the 0.2 panel and session
-  tracking, and the 0.3 port preference (default, rebind on change, bind failure
-  and recovery, env var, and client flag). The panel's drawing in a real Blender UI
-  is not verified yet.
-- Version numbers disagree. `bl_info` at HEAD says 0.2.0. The 0.3 commit and this
-  README say 0.3. The installed copy under `~/.hermes/blender_bridge/` reads 0.1.0.
-  The live add-on's version couldn't be read through the bridge (module `__file__`
-  and `bl_info` came back empty). Don't state a running version until this is
-  resolved, and bump `bl_info` with the next behavior change.
-- Not verified: behavior across Blender restarts, undo behavior of bridge-made
-  edits, Blender versions other than 5.3, Windows/Linux. `bpy.data.is_dirty` also
-  isn't a reliable save-state signal. It read False after in-memory edits in one
-  session and True after edits in another, and the cause is unknown.
+Current version: 0.3.0 (`bl_info` and this README agree).
+
+- **Live session (Blender 5.3.0, macOS):** read-only queries; scene and object
+  inspection; materials, collections, and scatter; a 50-part blockout rebuilt by
+  name prefix with count readback; Cycles and Workbench previews with settings
+  restored in a `finally`; camera projection checks; Principled BSDF input names
+  on 5.3.
+- **Live add-on (Blender 5.3.0, macOS):** the sidebar panel class is registered,
+  add-on preferences expose the port, changing it rebinds the listener
+  immediately (tested 8765 -> 8799 -> 8765, with calls served on both), and
+  client labels appear in the live session list.
+- **Stub `bpy` (not a live Blender):** default and changed port, blocked-port
+  bind failure and recovery, client flag, and environment overrides.
+- **Not verified:** undo behavior of bridge-made edits, behavior across Blender
+  restarts, the sidebar panel's on-screen drawing in a real Blender UI (its data
+  path is live-tested), Blender versions other than 5.3, Windows/Linux.
+  `bpy.data.is_dirty` is not a reliable save-state signal: it read False after
+  in-memory edits in one session and True after edits in another, cause unknown.
 
 ## Future owners and agents
 

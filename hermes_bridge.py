@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Hermes Bridge",
     "author": "hermes",
-    "version": (0, 2, 0),
+    "version": (0, 3, 0),
     "blender": (3, 6, 0),
     "location": "View3D sidebar (N) > Hermes; Preferences > Add-ons > Hermes Bridge",
     "description": (

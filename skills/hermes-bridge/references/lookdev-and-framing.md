@@ -64,6 +64,8 @@ Select sockets by `identifier`. Names repeat across float and colour sockets, an
 - inputs: `Factor_Float`, `A_Float`, `B_Float`, `A_Color`, `B_Color`
 - outputs: `Result_Float`, `Result_Vector`, `Result_Color`, `Result_Rotation`
 - pick one: `[s for s in node.outputs if s.identifier == "Result_Color"][0]`
+- `ShaderNodeMapRange` also carries `*_FLOAT3` sockets; pick `Value`, `From Min`, `From Max`, `To Min`, `To Max`, and `Result` by `identifier`. `ShaderNodeMath` exposes `Value`, `Value_001`, and `Value_002`; two-input ops ignore `Value_002`.
+- Mix (RGBA) computes `Result = A*(1-Factor) + B*Factor`: `A_Color` is the Factor=0 branch. If a link swap makes no difference in an ablation render, the link is on the unread branch.
 
 ## Look and lighting
 

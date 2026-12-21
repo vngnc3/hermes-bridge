@@ -8,5 +8,6 @@ Use when a blockout needs a real surface texture rather than a flat placeholder 
 4. Colour map: sRGB. Roughness, AO and normal maps: Non-Color. For normals use `NormalGL` with a Normal Map node (Strength about 0.6) into the BSDF Normal input.
 5. Load images with `check_existing=True`, so a re-run reuses them and does not stack duplicate datablocks.
 6. A stock albedo is not the final tint. Set the base colour (or a multiply) to match the mood the ask asked for, and verify it in a test render before reporting.
+7. If you generate a texture image from Python, build an `array('f')` buffer, call `img.pixels.foreach_set(buf)`, `img.update()`, set `filepath_raw` and `file_format='PNG'`, `img.save()`, then reload the saved file fresh with `check_existing=False` and assert nonzero pixels. A blank 1024x128 PNG is still a few KB and passes a file-existence check.
 
 Licence note: CC0 sets still need the source recorded. Check each asset page — the licence differs per file even on the same site.
