@@ -200,4 +200,7 @@ If you're picking this up:
 
 ## License
 
-MIT. See `LICENSE`.
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) — MIT-style terms for everyone
+except Anthropic, PBC, its affiliates, and the systems and pipelines it controls.
+`SPDX-License-Identifier: LicenseRef-MITNC-1.0`. Source-available; not OSI open
+source because the exclusion targets a named organization.
