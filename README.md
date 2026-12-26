@@ -27,53 +27,85 @@ A localhost bridge that lets an external agent run Python inside a live Blender
 session you already have open. The Blender GUI updates as code runs. Nothing is
 written to your `.blend` unless you save.
 
-## Why this and not Blender MCP
+## USP for an established studio
 
-There are already good Blender integrations for AI agents. The main one is
-[mcp-for-blender](https://github.com/ahujasid/mcp-for-blender) (formerly
-`blender-mcp`), an MCP server plus a Blender add-on that defaults to port 9876.
-Several forks and copies of the same idea exist. This project makes different
-choices on purpose. It's for someone who uses Blender every day and wants the
-agent to work the way that person already works, not the way a tool vendor
-decided.
+For a studio with a technical director, established scene conventions, and
+in-house Blender tools, hermes-bridge provides a direct, convention-preserving
+path from an agent to a live Blender session. Workflow instructions can stay in
+repo-local files, and scripts can call existing studio Python tools without
+adapting each one to an upstream MCP tool registry.
 
-MCP for Blender now also exposes arbitrary Python through `execute_blender_code`,
-so raw `bpy` access is no longer unique to this project. The comparison below was
-checked against its [current README](https://raw.githubusercontent.com/ahujasid/mcp-for-blender/main/README.md)
-on 2026-12-26.
+Raw Python access is not the differentiator. Both
+[MCP for Blender](https://github.com/ahujasid/mcp-for-blender) and
+[Blender Lab MCP](https://projects.blender.org/lab/blender_mcp) expose arbitrary
+code execution. The distinction is operational: a small core runtime, a direct
+client, and no upstream MCP server, tool registry, or bundled initial prompt in
+the bridge path.
 
-| | hermes-bridge | MCP for Blender (and forks) |
-|---|---|---|
-| Path to Blender | Agent → localhost socket → add-on, one hop | Agent → MCP server (uvx) → socket → add-on, two hops |
-| Interface the agent sees | Raw `bpy`. The agent writes Python and runs it | Dedicated tools for scene operations, assets, views, and rendering, plus `execute_blender_code` for arbitrary Python |
-| Who decides how a job is done | The owner, through their own scripts, `AGENTS.md`, and scene conventions | Built-in tool defaults plus the owner's prompts and conventions; arbitrary code remains reachable through `execute_blender_code` |
-| Bundled integrations | None. No asset-library, AI-model, or telemetry services | Asset libraries and model/image/video generation. Minimal anonymous usage telemetry is collected by default; expanded content collection is opt-in |
-| Install footprint | One add-on file plus one stdlib-only client script. No package manager on the Blender side | Python package via uvx, MCP client config edits, add-on install |
-| Client config | No MCP client config. The client must be able to read the local token file | Per-client MCP config for Claude, Codex, Cursor, VS Code, and others |
-| Session visibility | Sidebar panel: server state, token state, request counts, connected agent sessions | Sidebar tab with a start-server button, plus status and data-collection controls |
-| Port | Configurable in add-on preferences, default 8765 | Configurable in the add-on, environment, or CLI; default 9876 |
-| Trust model | Localhost only, token-gated, one shared Blender user. Anyone with the token has full Python access | Localhost by default, with no socket authentication or encryption. Optional safe-mode script checks are available |
+### What the TD gains
 
-Things to know before you pick this over MCP:
+- **Repo-local conventions.** `AGENTS.md` and `skills/hermes-bridge/` can live
+  beside project code and go through the studio's normal git review. The harness
+  must load and follow them; they are guidance, not enforcement. Blender Lab also
+  ships prompt-based convention guidance, so the difference is where the guidance
+  lives and how much upstream machinery is involved.
+- **Less wrapper work for in-house tools.** Sent scripts can import studio
+  packages and call existing functions and operators directly. Those packages and
+  their dependencies must already be importable by Blender's Python; the bridge
+  does not provision them. Both MCP alternatives also allow generic code to import
+  in-house modules, so the benefit is avoiding duplicate MCP schemas and wrappers,
+  not exclusive API access.
+- **A small core change surface.** `hermes_bridge.py` and `bridge_client.py` are
+  the core runtime. There is no separate MCP server, bundled updater, telemetry,
+  or asset/cloud service. Updates require a manual add-on reinstall/re-enable.
+  Optional skill documentation and helper templates are separate, and arbitrary
+  scripts still have full network access.
+- **Live-session continuity.** The persistent Python namespace and current GUI
+  scene let a TD or artist move between inspection, edits, and readback without
+  recreating context in a separate background process.
+- **A simple transport boundary.** The host is fixed to `127.0.0.1`; the port is
+  configurable. A shared token gates access, but it travels over unencrypted TCP
+  and grants full Python execution as the Blender OS user.
 
-- **Pros of this approach.** A direct one-hop localhost connection with token
-  auth, no MCP server or client config, no package manager on the Blender side,
-  and no bundled third-party services. You control the code that runs, the
-  naming, the collections, and the cleanup. The add-on itself has no asset-library,
-  AI-model, or telemetry integrations. Incoming scripts have full Python and
-  network access, so the bridge is not a network sandbox. Your local conventions
-  and your `AGENTS.md` are what the agent follows, not a vendor's defaults.
-- **Costs of this approach.** The agent has to know `bpy`. A weaker model will
-  make more version-specific mistakes, and this repo's README, `AGENTS.md`, and
-  `skills/hermes-bridge/` carry those lessons instead of the tool. There are no
-  built-in asset libraries or AI model generation. Visual checks are whatever
-  you script yourself (a test render to a scratch PNG, for example), not
-  dedicated tools. The bridge is single-user, and its one credential is a token
-  file you rotate by hand (delete `~/.hermes/blender_bridge/token` and re-enable
-  the add-on).
-- **If you want a turnkey setup** with asset libraries and managed tools, use the
-  MCP project. If you want a direct, token-gated localhost transport with a minimal
-  install footprint, use this. Both projects can run arbitrary Blender Python.
+### Comparison
+
+Sources checked on 2026-12-26: the
+[MCP for Blender README](https://raw.githubusercontent.com/ahujasid/mcp-for-blender/main/README.md)
+and the [Blender Lab source](https://projects.blender.org/lab/blender_mcp) at
+commit `dbbf836ad4b1025f14a2b3b504c43903f39e0b04`. Blender Lab's offering is an
+official Lab project with a separate add-on and MCP server.
+
+| Concern | hermes-bridge | MCP for Blender | Blender Lab MCP |
+|---|---|---|---|
+| Code execution | Arbitrary Python in the current live GUI session | Managed tools plus `execute_blender_code` in the live session | Arbitrary Python in the live session and in separate background Blender processes, plus structured tools |
+| Convention and tool layer | Repo-local `AGENTS.md` and skill; direct client | Upstream managed tools and integrations, plus arbitrary code | Bundled `prompts.yml`, auto-discovered tool modules, and API/manual data, plus arbitrary code |
+| In-house Python | Direct import when installed in Blender's Python | Also possible through generic code execution | Also possible through generic code execution, subject to its weak sandbox |
+| Core footprint and change | Two core files; manual updates; no MCP process, bundled services, or telemetry | Separate MCP server, add-on, and client config; external integrations, update check, and minimal usage telemetry by default | Separate extension and Python package with bundled prompts, documentation, and tools |
+| Transport and execution guards | Fixed loopback host, configurable port, shared token over unencrypted TCP; no code sandbox | Localhost by default; no socket authentication or encryption; optional safe-mode validation, off by default | Configurable host and port; add-on socket requests have no authentication; narrow, explicitly bypassable weak sandbox |
+| Blender requirement | 3.6+ declared; 5.3 tested | 3.0+ | 5.1+ at the compared commit |
+
+### Where the alternatives are stronger
+
+- **MCP for Blender** provides turnkey asset libraries, generation services,
+  visual inspection tools, and optional safe-mode script validation.
+- **Blender Lab MCP** provides bundled API/manual search, structured scene
+  inspection, screenshots, render tools, and background `.blend` execution. Its
+  background tools launch a separate Blender process, not the live GUI. A dirty
+  open file is copied to a temporary file for that process, and deferred responses
+  are rejected in background mode.
+- **hermes-bridge** fits when the priority is a TD-led interactive pipeline that
+  reuses existing conventions and tooling with minimal upstream machinery.
+
+### Studio limits to plan around
+
+Per-user identity, RBAC, approval workflows, immutable audit retention, convention
+compatibility checks, and code sandboxing remain outside the bridge. Session
+labels and counters are visibility features, not enforcement. A studio needing
+those controls must add them around the agent and client path.
+
+The token file is created with mode 600, but loose permissions on an existing file
+are reported rather than corrected. Protect the file accordingly. Studio adoption
+also needs license review: MITNC-1.0 is source-available, not OSI open source.
 
 ## Files
 
