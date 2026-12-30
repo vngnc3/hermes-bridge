@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 izzy
+
 bl_info = {
     "name": "Hermes Bridge",
     "author": "hermes",

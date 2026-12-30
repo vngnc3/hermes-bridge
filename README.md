@@ -1,6 +1,6 @@
 # hermes-bridge
 
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 
 ![hermes-bridge](images/header.jpg)
 
@@ -105,7 +105,7 @@ those controls must add them around the agent and client path.
 
 The token file is created with mode 600, but loose permissions on an existing file
 are reported rather than corrected. Protect the file accordingly. Studio adoption
-also needs license review: MITNC-1.0 is source-available, not OSI open source.
+also needs license review: AGPL-3.0-only is strong copyleft; modified versions supporting remote network interaction have Corresponding Source obligations under section 13.
 
 ## Files
 
@@ -258,7 +258,6 @@ If you're picking this up:
 
 ## License
 
-[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) — MIT-style terms for everyone
-except Anthropic, PBC, its affiliates, and the systems and pipelines it controls.
-`SPDX-License-Identifier: LicenseRef-MITNC-1.0`. Source-available; not OSI open
-source because the exclusion targets a named organization.
+hermes-bridge is licensed under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). See the full text in [`LICENSE`](LICENSE). Copyright (C) 2026 izzy.
+
+This change applies to new distributions. Copies already distributed remain governed by the license terms under which they were received.
